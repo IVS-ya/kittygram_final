@@ -18,9 +18,8 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
-      STATIC_ROOT: /backend_static/static
     volumes:
-      - static:/backend_static
+      - static:/app/static
       - media:/app/media
     depends_on:
       - db

@@ -13,14 +13,13 @@ services:
       - pg_data:/var/lib/postgresql/data
 
   backend:
-    image: ivs-ya/kittygram_backend:latest
+    image: ${DOCKERHUB_USERNAME}/kittygram_backend:latest
     env_file: .env
     environment:
       DB_HOST: db
       DB_PORT: 5432
-      STATIC_ROOT: /backend_static/static
     volumes:
-      - static:/backend_static
+      - static:/app/static
       - media:/app/media
     depends_on:
       - db
@@ -37,7 +36,7 @@ services:
     restart: always
 
   frontend:
-    image: ivs-ya/kittygram_frontend:latest
+    image: ${DOCKERHUB_USERNAME}/kittygram_frontend:latest
     command: cp -r /app/build/. /static/
     volumes:
       - static:/static
@@ -45,7 +44,7 @@ services:
       - backend
 
   gateway:
-    image: ivs-ya/kittygram_gateway:latest
+    image: ${DOCKERHUB_USERNAME}/kittygram_gateway:latest
     ports:
       - 9000:80
     volumes:

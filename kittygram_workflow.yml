@@ -2,12 +2,15 @@ name: Kittygram CI/CD
 
 on:
   push:
-    branches:
-      - main
 
 jobs:
   backend_tests:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Django 3.2 официально поддерживает Python 3.6-3.10.
+        python-version: ['3.9', '3.10']
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -15,18 +18,26 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: ${{ matrix.python-version }}
 
       - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
-          pip install ruff
+          pip install ruff==0.17.6 pycodestyle==2.11.1
+
+      - name: Check formatting with ruff
+        run: ruff format --check backend
 
       - name: Lint backend with ruff
         run: ruff check backend
 
+      - name: Check style with pycodestyle
+        run: pycodestyle backend
+
       - name: Run backend tests
+        env:
+          USE_SQLITE: 'True'
         run: python backend/manage.py test cats
 
   frontend_tests:
@@ -53,6 +64,7 @@ jobs:
           CI: true
 
   build_and_push:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     needs:
       - backend_tests
       - frontend_tests
@@ -67,7 +79,7 @@ jobs:
       - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ivs-ya
+          username: ${{ secrets.DOCKER_USERNAME }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Build and push backend image
@@ -75,23 +87,24 @@ jobs:
         with:
           context: ./backend
           push: true
-          tags: ivs-ya/kittygram_backend:latest
+          tags: ${{ secrets.DOCKER_USERNAME }}/kittygram_backend:latest
 
       - name: Build and push frontend image
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
           push: true
-          tags: ivs-ya/kittygram_frontend:latest
+          tags: ${{ secrets.DOCKER_USERNAME }}/kittygram_frontend:latest
 
       - name: Build and push gateway image
         uses: docker/build-push-action@v5
         with:
           context: ./nginx
           push: true
-          tags: ivs-ya/kittygram_gateway:latest
+          tags: ${{ secrets.DOCKER_USERNAME }}/kittygram_gateway:latest
 
   notify:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     needs:
       - build_and_push
     runs-on: ubuntu-latest
@@ -103,7 +116,7 @@ jobs:
           token: ${{ secrets.TELEGRAM_TOKEN }}
           message: |
             Kittygram успешно собран и загружен на Docker Hub.
-            Репозиторий: ${{ github.repository }}
-            Ветка: ${{ github.ref_name }}
-            Коммит: ${{ github.sha }}
-            Образы: ivs-ya/kittygram_backend, ivs-ya/kittygram_frontend, ivs-ya/kittygram_gateway
+            Автор пуша: ${{ github.actor }}
+            Сообщение коммита: ${{ github.event.commits[0].message }}
+            Ссылка на коммит: https://github.com/${{ github.repository }}/commit/${{ github.sha }}
+            Образы: ${{ secrets.DOCKER_USERNAME }}/kittygram_backend, ${{ secrets.DOCKER_USERNAME }}/kittygram_frontend, ${{ secrets.DOCKER_USERNAME }}/kittygram_gateway

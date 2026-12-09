@@ -1,55 +1,77 @@
 # Kittygram
 
-Kittygram — социальная сеть для любителей котиков. Проект состоит из
-React-фронтенда, Django REST API и PostgreSQL, разворачивается в Docker-контейнерах
-за Nginx. Настроен CI/CD: при пуше в `main` запускаются линтер и тесты,
-собираются и публикуются образы на Docker Hub, после чего приходит уведомление
-в Telegram.
+Kittygram — социальная сеть для любителей котиков. Пользователи регистрируются,
+добавляют котиков с фотографиями, указывают достижения и смотрят чужие профили.
+Проект состоит из React-фронтенда, Django REST API и PostgreSQL, запускается в
+Docker-контейнерах за Nginx. Настроен CI/CD: при пуше запускаются линтеры и
+тесты, а при пуше в `main`/`master` собираются и публикуются образы Docker Hub,
+после чего в Telegram приходит уведомление.
 
-## Структура проекта
+## Возможности
 
-```
-kittygram_final/
-├── .env.example
-├── .github/workflows/main.yml
-├── backend/                 # Django REST API
-│   ├── Dockerfile
-│   ├── cats/
-│   ├── kittygram_backend/
-│   ├── manage.py
-│   └── requirements.txt
-├── docker-compose.yml            # Локальная сборка контейнеров
-├── docker-compose.production.yml # Запуск готовых образов
-├── frontend/                # React-приложение
-├── nginx/                   # Gateway: раздача статики и проксирование API
-├── kittygram_workflow.yml   # Копия workflow для проверки
-├── tests.yml                # Данные для проверки проекта
-└── README.md
-```
+- регистрация и авторизация по токену;
+- создание, редактирование и удаление котиков;
+- загрузка фотографий котиков;
+- достижения котиков;
+- пагинация списка котиков;
+- админка Django;
+- раздача статики и медиа через Nginx;
+- автоматические тесты backend и frontend;
+- CI/CD через GitHub Actions и Docker Hub.
 
-## Технологии
+## Стек
 
 - Python 3.9, Django 3.2, Django REST Framework, djoser;
 - PostgreSQL 13;
 - Node.js 18, React;
 - Nginx, Docker, Docker Compose;
+- pytest, pytest-django, ruff, pycodestyle, pre-commit;
 - GitHub Actions, Docker Hub, Telegram Bot API.
+
+## Структура проекта
+
+```text
+kittygram_final/
+├── .env.example
+├── .github/workflows/main.yml
+├── .pre-commit-config.yaml
+├── backend/
+│   ├── .dockerignore
+│   ├── Dockerfile
+│   ├── cats/
+│   ├── kittygram_backend/
+│   ├── manage.py
+│   └── requirements.txt
+├── docker-compose.yml
+├── docker-compose.production.yml
+├── frontend/
+│   ├── Dockerfile
+│   ├── package.json
+│   └── src/
+├── nginx/
+│   ├── Dockerfile
+│   └── nginx.conf
+├── kittygram_workflow.yml
+├── README.md
+├── setup.cfg
+└── tests.yml
+```
 
 ## Запуск локально
 
-1. Создайте файл `.env` на основе `.env.example`:
+1. Создайте `.env` на основе примера:
 
    ```bash
    cp .env.example .env
    ```
 
-2. Соберите и запустите контейнеры:
+2. Запустите контейнеры:
 
    ```bash
    docker compose up --build -d
    ```
 
-3. Проект будет доступен по адресу <http://localhost:9000/>.
+3. Откройте <http://localhost:9000/>.
    - API: <http://localhost:9000/api/>
    - Админка: <http://localhost:9000/admin/>
 
@@ -59,15 +81,16 @@ kittygram_final/
    docker compose exec backend python manage.py createsuperuser
    ```
 
-Миграции и сбор статики выполняются автоматически при старте backend.
+При старте backend автоматически ждёт PostgreSQL, выполняет миграции,
+собирает статику и запускает gunicorn.
 
-Остановить контейнеры:
+Остановка:
 
 ```bash
 docker compose down
 ```
 
-Удалить контейнеры вместе с данными:
+Остановка с удалением данных:
 
 ```bash
 docker compose down -v
@@ -75,63 +98,134 @@ docker compose down -v
 
 ## Переменные окружения
 
+Файл `.env` подключается к контейнерам `db` и `backend` через `env_file`.
+
 | Переменная | Назначение |
 |------------|------------|
 | `POSTGRES_DB` | имя базы данных |
 | `POSTGRES_USER` | пользователь PostgreSQL |
 | `POSTGRES_PASSWORD` | пароль PostgreSQL |
-| `DB_HOST` | хост базы (в compose — `db`) |
-| `DB_PORT` | порт базы (5432) |
+| `DB_NAME` | альтернативное имя базы для Django |
+| `DB_HOST` | хост базы, в compose — `db` |
+| `DB_PORT` | порт базы, обычно `5432` |
+| `USE_SQLITE` | `True` — SQLite для локальных тестов, `False` — PostgreSQL |
 | `SECRET_KEY` | секретный ключ Django |
-| `DEBUG` | режим отладки (`True`/`False`) |
+| `DEBUG` | `True`/`False` |
 | `ALLOWED_HOSTS` | разрешённые хосты через запятую |
+| `TIME_ZONE` | часовой пояс, например `Europe/Moscow` |
+| `DOCKERHUB_USERNAME` | логин Docker Hub для production-compose |
+
+Пример для локального запуска:
+
+```dotenv
+POSTGRES_DB=kittygram
+POSTGRES_USER=kittygram_user
+POSTGRES_PASSWORD=kittygram_password
+DB_NAME=kittygram
+DB_HOST=db
+DB_PORT=5432
+USE_SQLITE=False
+SECRET_KEY=change-me
+DEBUG=False
+ALLOWED_HOSTS=localhost,127.0.0.1
+TIME_ZONE=Europe/Moscow
+DOCKERHUB_USERNAME=ivs-ya
+```
+
+Для production обязательно замените `SECRET_KEY`, пароль PostgreSQL и добавьте
+домен в `ALLOWED_HOSTS`.
 
 ## Docker volumes
 
-- `pg_data` — данные PostgreSQL;
-- `static` — статика админки и собранный фронтенд; подключена к backend,
-  frontend и gateway;
-- `media` — загруженные пользователями файлы; подключена к backend и gateway.
+- `pg_data` — данные PostgreSQL, подключён к `db`;
+- `static` — статика Django (админка, DRF) и собранный frontend; подключён к
+  `backend`, `frontend` и `gateway`;
+- `media` — загруженные пользователями файлы; подключён к `backend` и
+  `gateway`.
+
+В `backend` статика монтируется в `/app/static` (`STATIC_ROOT = BASE_DIR / 'static'`),
+медиа — в `/app/media` (`MEDIA_ROOT = BASE_DIR / 'media'`). Backend зависит от
+`db`. Gateway монтирует `static` в `/static`, `media` — в `/media` и зависит от
+`backend`.
+
+## Nginx
+
+`nginx/nginx.conf`:
+
+- проксирует `/api/` и `/admin/` на `backend:8000`;
+- раздаёт `/media/` из volume `media`;
+- раздаёт статику админки и DRF из `/static/`;
+- раздаёт собранный frontend из `location /`;
+- скрывает версию Nginx (`server_tokens off`);
+- разрешает загрузку файлов до 10 МБ (`client_max_body_size 10M`).
+
+Если проект стоит за внешним Nginx на сервере, добавьте проксирование с
+сохранением `Host`, иначе Django может сформировать неправильные ссылки на
+картинки:
+
+```nginx
+server {
+    listen 80;
+    server_name kittygram.example.com;
+
+    location / {
+        proxy_set_header Host $http_host;
+        proxy_pass http://127.0.0.1:9000;
+    }
+}
+```
 
 ## Запуск готовых образов
 
-Для сервера используется `docker-compose.production.yml` с образами
-`ivs-ya/kittygram_backend`, `ivs-ya/kittygram_frontend`,
-`ivs-ya/kittygram_gateway`:
+Образы собираются workflow и публикуются в Docker Hub под логином из секрета
+`DOCKER_USERNAME`. Для запуска на сервере:
 
 ```bash
 docker compose -f docker-compose.production.yml pull
 docker compose -f docker-compose.production.yml up -d
 ```
 
+В `.env` должен быть указан `DOCKERHUB_USERNAME`, например:
+
+```dotenv
+DOCKERHUB_USERNAME=ivs-ya
+```
+
 ## CI/CD
 
-Workflow `.github/workflows/main.yml` запускается при пуше в `main` и:
+Workflow `.github/workflows/main.yml`:
 
-1. проверяет backend линтером `ruff`;
-2. запускает тесты backend;
-3. запускает тесты frontend;
-4. собирает и публикует на Docker Hub образы:
-   - `ivs-ya/kittygram_backend`;
-   - `ivs-ya/kittygram_frontend`;
-   - `ivs-ya/kittygram_gateway`;
-5. отправляет сообщение в Telegram.
+1. запускается при пуше в любую ветку;
+2. проверяет форматирование `ruff format --check backend`;
+3. проверяет код `ruff check backend`;
+4. проверяет стиль `pycodestyle backend`;
+5. запускает тесты backend на Python 3.9 и 3.10 (matrix);
+6. запускает тесты frontend;
+7. только для `main`/`master` собирает и публикует образы:
+   - `${DOCKER_USERNAME}/kittygram_backend`;
+   - `${DOCKER_USERNAME}/kittygram_frontend`;
+   - `${DOCKER_USERNAME}/kittygram_gateway`;
+8. отправляет уведомление в Telegram с автором пуша, сообщением коммита и
+   ссылкой на коммит.
 
-Перед первым запуском добавьте в GitHub-репозиторий секреты
-(`Settings → Secrets and variables → Actions`):
+Для работы добавьте секреты в GitHub → `Settings → Secrets and variables →
+Actions`:
 
 | Секрет | Значение |
 |--------|----------|
+| `DOCKER_USERNAME` | логин Docker Hub |
 | `DOCKER_PASSWORD` | пароль или access token Docker Hub |
 | `TELEGRAM_TOKEN` | токен Telegram-бота |
-| `TELEGRAM_TO` | id чата, куда отправлять уведомление |
+| `TELEGRAM_TO` | id чата для уведомлений |
 
-## Тесты
+`kittygram_workflow.yml` в корне — копия workflow для проверки.
+
+## Тесты и линтеры
 
 Backend:
 
 ```bash
-python backend/manage.py test
+USE_SQLITE=True python backend/manage.py test cats
 ```
 
 Frontend:
@@ -141,15 +235,39 @@ cd frontend
 npm test -- --watchAll=false
 ```
 
-Линтер:
+Установка линтеров и проверки кода:
 
 ```bash
+pip install ruff==0.17.6 pycodestyle==2.11.1
+ruff format --check backend
 ruff check backend
+pycodestyle backend
 ```
+
+`pycodestyle` читает настройки из `setup.cfg` (максимальная длина строки 120,
+миграции исключены).
+
+## Pre-commit
+
+Установка и включение хуков:
+
+```bash
+pip install pre-commit
+pre-commit install
+```
+
+Ручной запуск:
+
+```bash
+pre-commit run --all-files
+```
+
+Хуки автоматически форматируют код через `ruff`, проверяют его через `ruff` и
+`pycodestyle` перед каждым коммитом.
 
 ## API
 
-Регистрация пользователя:
+Регистрация:
 
 ```http
 POST /api/users/
@@ -173,7 +291,7 @@ Content-Type: application/json
 }
 ```
 
-Дальше токен передаётся в заголовке `Authorization: Token <токен>`.
+Далее токен передаётся в заголовке `Authorization: Token <токен>`.
 
 Основные эндпоинты:
 
@@ -184,9 +302,9 @@ Content-Type: application/json
 - `DELETE /api/cats/{id}/` — удалить котика;
 - `GET /api/achievements/` — список достижений.
 
-## `tests.yml`
+## tests.yml
 
-Файл `tests.yml` заполнен значениями для локальной проверки:
+Для локальной проверки:
 
 ```yaml
 repo_owner: IVS-ya
@@ -195,5 +313,6 @@ taski_domain: https://localhost
 dockerhub_username: ivs-ya
 ```
 
-Для проверки на реальном сервере замените `kittygram_domain` и `taski_domain`
-на публичные HTTPS-адреса проектов.
+Перед финальной проверкой курса замените `kittygram_domain` и `taski_domain`
+на публичные HTTPS-адреса проектов. Тесты курса проверяют живой деплой и
+публичные образы Docker Hub, поэтому с `localhost` они не проходят.
